@@ -1,0 +1,13 @@
+{
+  "extends": "@swadesi/config/tsconfig/node",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": {
+      "@swadesi/types": ["../../packages/types/src/index.ts"],
+      "@swadesi/db-data": ["../../packages/db/data/schema.prisma"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

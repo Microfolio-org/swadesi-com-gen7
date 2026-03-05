@@ -1,0 +1,11 @@
+dev7.swadesi.com {
+  handle /api/* {
+    reverse_proxy 127.0.0.1:4000
+  }
+
+  handle {
+    root * /srv/src/swadesi-com-gen7-dev/swadesi/apps/web/dist
+    file_server
+    try_files {path} /index.html
+  }
+}

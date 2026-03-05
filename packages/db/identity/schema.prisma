@@ -1,0 +1,165 @@
+// Swadesi Identity Database Schema
+// Yogdan profiles, timeline entries, knowledge tags, trust graph
+// Database: identity_db
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/@prisma/identity-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_IDENTITY")
+}
+
+// ─── Yogdan Profiles ──────────────────────────────────────────────────────────
+
+model YogdanProfile {
+  id              String          @id @default(uuid())
+  userId          String          @unique @db.Uuid // FK auth.users
+  displayName     String          @db.VarChar(200)
+  livelihoodTitle String          @db.VarChar(300)
+  locationName    String          @db.VarChar(200)
+  lat             Decimal?        @db.Decimal(9, 6) // NEVER in public API responses
+  lng             Decimal?        @db.Decimal(9, 6) // NEVER in public API responses
+  languages       String[]        // BCP-47 language codes
+  bioText         String?         @db.VarChar(500)
+  bioVoiceUrl     String?         // S3 URL of user's recorded bio
+  yogdanScore     Int             @default(0)
+  verified        Boolean         @default(false)  // Aadhaar-linked
+  verifiedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  timelineEntries TimelineEntry[]
+  knowledgeTags   KnowledgeTag[]
+
+  @@index([userId])
+  @@index([yogdanScore(sort: Desc)])
+  @@map("yogdan_profiles")
+}
+
+// ─── Timeline Entries ─────────────────────────────────────────────────────────
+
+model TimelineEntry {
+  id          String        @id @default(uuid())
+  profileId   String
+  entryDate   DateTime      @db.Date
+  title       String        @db.VarChar(300)
+  body        String
+  isCurrent   Boolean       @default(false) // Max 1 per profile
+  isPrivate   Boolean       @default(false)
+  contentHash String        @db.VarChar(64) // SHA-256(title+body) — immutability
+  createdAt   DateTime      @default(now())
+
+  profile     YogdanProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([profileId, isCurrent])
+  @@map("yogdan_timeline_entries")
+}
+
+// ─── Knowledge Tags ───────────────────────────────────────────────────────────
+
+enum KnowledgeTagType {
+  skill
+  knowledge
+  craft
+  language
+  other
+}
+
+enum TagAddedBy {
+  self
+  community_vouched
+  swadesi_verified
+}
+
+model KnowledgeTag {
+  id        String           @id @default(uuid())
+  profileId String
+  tag       String           @db.VarChar(200)
+  tagType   KnowledgeTagType
+  featured  Boolean          @default(false) // Max 3 per profile
+  addedBy   TagAddedBy       @default(self)
+
+  profile   YogdanProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([tag])
+  @@map("yogdan_knowledge_tags")
+}
+
+// ─── Yogdan Score Log ─────────────────────────────────────────────────────────
+
+enum ScoreAction {
+  profile_created
+  timeline_entry_added
+  knowledge_tag_added
+  knowledge_tag_vouched
+  story_subject
+  knowledge_archived
+  profile_verified
+  connection_made
+}
+
+model YogdanScoreLog {
+  id        String      @id @default(uuid())
+  profileId String
+  action    ScoreAction
+  points    Int
+  metadata  Json?       // Optional context (e.g. which story, which entry)
+  createdAt DateTime    @default(now())
+
+  @@index([profileId])
+  @@index([profileId, action])
+  @@map("yogdan_score_log")
+}
+
+// ─── User Preferences ─────────────────────────────────────────────────────────
+
+model UserPreferences {
+  id              String   @id @default(uuid())
+  userId          String   @unique @db.Uuid
+  preferredLang   String   @db.VarChar(10) @default("hi")
+  homeLat         Decimal? @db.Decimal(9, 6)
+  homeLng         Decimal? @db.Decimal(9, 6)
+  homeLocationName String? @db.VarChar(200)
+  savedCrops      String[] // e.g. ["wheat", "rice"]
+  searchRadiusKm  Int      @default(50)
+  notificationsEnabled Boolean @default(true)
+  fontSize        String   @db.VarChar(10) @default("medium") // small|medium|large
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+// ─── Notification Log (Activity — 90 days rolling) ───────────────────────────
+
+enum NotificationChannel {
+  push
+  sms
+}
+
+enum NotificationType {
+  story_update
+  scheme_deadline
+  weather_alert
+  opportunity_match
+}
+
+model NotificationLog {
+  id               String              @id @default(uuid())
+  userId           String              @db.Uuid
+  channel          NotificationChannel
+  type             NotificationType
+  referenceId      String              // storyId, schemeId, etc.
+  message          String
+  sentAt           DateTime            @default(now())
+  delivered        Boolean             @default(false)
+
+  @@index([userId, sentAt])
+  @@index([referenceId, userId])
+  @@map("notification_log")
+}

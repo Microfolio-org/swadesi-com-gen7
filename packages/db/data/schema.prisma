@@ -1,0 +1,180 @@
+// Swadesi Data Database Schema
+// Mandi prices, weather forecasts, opportunities, government schemes
+// Database: data_db
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/@prisma/data-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_DATA")
+}
+
+// ─── Mandi Prices ─────────────────────────────────────────────────────────────
+
+model MandiPrice {
+  id          String   @id @default(uuid())
+  mandiId     String   @db.VarChar(25)   // AGMARKNET mandi code
+  mandiName   String   @db.VarChar(100)
+  district    String   @db.VarChar(100)
+  state       String   @db.VarChar(100)
+  lat         Decimal  @db.Decimal(9, 6)
+  lng         Decimal  @db.Decimal(9, 6)
+  commodity   String   @db.VarChar(100)
+  variety     String   @db.VarChar(100)
+  minPrice    Int      // Rupees per quintal
+  maxPrice    Int
+  modalPrice  Int      // Primary display price
+  priceDate   DateTime @db.Date
+  fetchedAt   DateTime @default(now())
+  sourceRaw   Json     // Original AGMARKNET response for audit
+
+  // Append-only: no updates, only inserts. Historical data preserved for trends.
+  @@index([mandiId, priceDate])
+  @@index([state, district, commodity, priceDate])
+  @@index([priceDate])
+  @@map("mandi_prices")
+}
+
+// ─── Weather Forecasts ────────────────────────────────────────────────────────
+
+enum WeatherCondition {
+  clear
+  cloudy
+  rain
+  heavy_rain
+  thunderstorm
+  fog
+  heatwave
+  cold_wave
+}
+
+model WeatherForecast {
+  id            String           @id @default(uuid())
+  talukaCode    String           @db.VarChar(20) // LGD taluka code
+  talukaName    String           @db.VarChar(100)
+  district      String           @db.VarChar(100)
+  state         String           @db.VarChar(100)
+  lat           Decimal          @db.Decimal(9, 6)
+  lng           Decimal          @db.Decimal(9, 6)
+  forecastDate  DateTime         @db.Date
+  tempMinC      Decimal          @db.Decimal(4, 1)
+  tempMaxC      Decimal          @db.Decimal(4, 1)
+  rainfallMm    Decimal          @db.Decimal(6, 2)
+  humidityPct   Int
+  windKmh       Int
+  condition     WeatherCondition
+  agrometAdvice String?          // IMD advisory for farmers
+  fetchedAt     DateTime         @default(now())
+
+  @@index([talukaCode, forecastDate])
+  @@index([state, district])
+  @@map("weather_forecasts")
+}
+
+// ─── Opportunities (Jobs & Livelihoods) ──────────────────────────────────────
+
+enum OpportunityType {
+  salaried
+  seasonal
+  apprenticeship
+  gig
+  craft_commission
+  cooperative
+  government
+}
+
+enum WagePeriod {
+  hour
+  day
+  week
+  month
+  task
+  season
+}
+
+enum OpportunityStatus {
+  open
+  filled
+  expired
+  withdrawn
+}
+
+model Opportunity {
+  id             String            @id @default(uuid())
+  type           OpportunityType
+  title          String            @db.VarChar(300)
+  body           String
+  posterId       String            @db.Uuid // FK yogdan_profiles (identity_db)
+  locationName   String            @db.VarChar(200)
+  lat            Decimal?          @db.Decimal(9, 6)
+  lng            Decimal?          @db.Decimal(9, 6)
+  wageMin        Int?              // Rupees
+  wageMax        Int?
+  wagePeriod     WagePeriod?
+  startDate      DateTime?         @db.Date
+  endDate        DateTime?         @db.Date // Null = permanent
+  skillsRequired String[]          // Matched against knowledge_tags
+  languagesOk    String[]          // BCP-47 codes
+  applications   Int               @default(0)
+  status         OpportunityStatus @default(open)
+  expiresAt      DateTime          // Auto-expire default 60 days
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([type])
+  @@index([posterId])
+  @@map("opportunities")
+}
+
+// ─── Government Schemes ───────────────────────────────────────────────────────
+
+enum SchemeCategory {
+  agriculture
+  education
+  health
+  livelihood
+  housing
+  women
+  tribal
+  disability
+  other
+}
+
+enum BenefitType {
+  cash
+  subsidy
+  insurance
+  training
+  equipment
+  loan
+  other
+}
+
+model Scheme {
+  id               String         @id @default(uuid())
+  schemeCode       String         @unique @db.VarChar(50) // Government scheme ID
+  name             String         @db.VarChar(300)        // Official name
+  plainName        String         @db.VarChar(200)        // Simplified display name
+  ministry         String         @db.VarChar(200)
+  state            String?        @db.VarChar(100)        // NULL = central (all states)
+  category         SchemeCategory
+  benefitType      BenefitType
+  benefitAmount    String         // Plain text description
+  eligibilityRules Json           // Structured criteria for profile matching
+  applyUrl         String
+  documentsNeeded  String[]       // Plain list
+  deadline         DateTime?      @db.Date // NULL = ongoing
+  humanVerified    Boolean        @default(false) // MUST be true before showing to users
+  updatedAt        DateTime       @updatedAt
+  createdAt        DateTime       @default(now())
+
+  @@index([category])
+  @@index([state])
+  @@index([humanVerified])
+  @@index([deadline])
+  @@map("schemes")
+}

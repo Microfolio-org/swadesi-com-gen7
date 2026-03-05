@@ -1,0 +1,17 @@
+{
+  "name": "@swadesi/types",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --ext .ts"
+  },
+  "devDependencies": {
+    "@swadesi/config": "workspace:*",
+    "typescript": "^5.3.3"
+  }
+}

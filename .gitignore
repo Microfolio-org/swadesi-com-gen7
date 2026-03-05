@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+infrastructure/pgdata/
+*.log
+.pnpm-store/
+packages/db/*/migrations/
+**/.prisma/
